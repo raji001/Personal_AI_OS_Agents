@@ -1,0 +1,53 @@
+version: '3.9'
+
+services:
+
+  # ── Isolated execution sandbox ───────────────────────────────────────────────
+  sandbox:
+    build: ./sandbox
+    container_name: ai_agent_sandbox
+    restart: unless-stopped
+    volumes:
+      - workspace:/workspace
+    networks:
+      - agent-net
+    # No exposed ports — only reachable by agent-core via Docker socket
+
+  # ── Agent Core (Node.js + Express + WebSocket) ───────────────────────────────
+  agent-core:
+    build: ./agent-core
+    container_name: ai_agent_core
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - SANDBOX_CONTAINER=ai_agent_sandbox
+      - NODE_ENV=production
+    ports:
+      - "3001:3001"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock  # allows agent to exec into sandbox
+      - workspace:/workspace
+      - ./logs:/app/logs
+    depends_on:
+      - sandbox
+    networks:
+      - agent-net
+
+  # ── React Dashboard (Nginx) ──────────────────────────────────────────────────
+  dashboard:
+    build: ./dashboard
+    container_name: ai_agent_dashboard
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      - agent-core
+    networks:
+      - agent-net
+
+volumes:
+  workspace:
+
+networks:
+  agent-net:
+    driver: bridge
